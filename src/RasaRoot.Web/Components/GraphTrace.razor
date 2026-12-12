@@ -1,0 +1,335 @@
+@using RasaRoot.Data
+
+<section class="trace-workbench" aria-label="Context graph trace">
+    <header class="trace-header">
+        <div>
+            <p class="trace-eyebrow">Context graph · live trace</p>
+            <h2>Following the evidence</h2>
+            <p class="trace-query">@(!string.IsNullOrWhiteSpace(Query) ? $"“{Query}”" : "Send a query to watch its evidence path unfold.")</p>
+        </div>
+        <span class="trace-state @(IsRunning ? "running" : Failure is not null ? "failed" : Result is not null ? "finished" : "idle")">
+            @if (IsRunning)
+            {
+                <i></i><span>Live</span>
+            }
+            else if (Failure is not null)
+            {
+                <span>Needs clarification</span>
+            }
+            else if (Result is not null)
+            {
+                <span>Complete</span>
+            }
+            else
+            {
+                <span>Ready</span>
+            }
+        </span>
+    </header>
+
+    @if (Constraints is not null)
+    {
+        <div class="trace-clues" aria-label="Extracted food clues">
+            <span class="clue-label">Looking for</span>
+            <span class="clue-chip family-clue">@Constraints.DishFamily</span>
+            @foreach (string clue in Clues)
+            {
+                <span class="clue-chip">@clue</span>
+            }
+        </div>
+    }
+
+    @if (Events.Count == 0)
+    {
+        <div class="trace-empty">
+            <div class="trace-empty-orbit"><span></span><span></span><span></span></div>
+            <strong>Your next query will appear here</strong>
+            <p>The API will stream intent, candidate, and evidence-path events into this graph.</p>
+        </div>
+    }
+    else
+    {
+        <div class="trace-activity" aria-live="polite" aria-label="Live query progress">
+            @foreach (QueryProgressEvent progress in Events.Where(IsVisibleProgress).TakeLast(4))
+            {
+                <div class="trace-activity-item @(progress.Type == "error" ? "activity-error" : progress.Type == "complete" ? "activity-complete" : "")">
+                    <span class="activity-dot"></span>
+                    <span>@progress.Message</span>
+                </div>
+            }
+            @if (IsRunning)
+            {
+                <span class="activity-pulse" aria-label="Waiting for the next progress event"></span>
+            }
+        </div>
+
+        @if (Failure?.Stage == "intent" && Constraints is null)
+        {
+            <div class="trace-unmatched" role="alert">
+                <strong>This dish isn’t in the graph yet.</strong>
+                <p>The current demo graph covers Banana Chips and Biryani. Try either dish, or describe a clue about one of them.</p>
+            </div>
+        }
+
+        @if (Candidates.Count > 0 && Constraints is not null)
+        {
+            <div class="trace-graph-scroll">
+                <svg class="trace-graph" viewBox="0 0 1080 @GraphHeight" role="img" aria-label="Graph path from @Constraints.DishFamily through @Candidates.Count menu listings to linked evidence">
+                    <g class="trace-links" aria-hidden="true">
+                        @foreach (GraphLane lane in Lanes)
+                        {
+                            <line class="trace-edge @(lane.IsResolved ? "edge-arrived" : "edge-pending")" x1="180" y1="@GraphCenterY" x2="226" y2="@lane.CenterY" />
+                            <line class="trace-edge @(lane.IsResolved ? "edge-arrived" : "edge-pending")" x1="398" y1="@lane.CenterY" x2="430" y2="@lane.CenterY" />
+                            <line class="trace-edge @(lane.IsResolved ? "edge-arrived" : "edge-pending")" x1="620" y1="@lane.CenterY" x2="652" y2="@lane.CenterY" />
+                            <line class="trace-edge @(lane.IsResolved ? "edge-arrived" : "edge-pending")" x1="828" y1="@lane.CenterY" x2="860" y2="@lane.CenterY" />
+                        }
+                    </g>
+
+                    <g class="trace-node family-node">
+                        <rect x="20" y="@(GraphCenterY - 29)" width="160" height="58" rx="12" />
+                        <text x="36" y="@(GraphCenterY - 5)">
+                            <tspan class="node-kind">DISH FAMILY</tspan>
+                            <tspan class="node-value" x="36" dy="18">@Short(Constraints.DishFamily, 19)</tspan>
+                        </text>
+                    </g>
+
+                    @foreach (GraphLane lane in Lanes)
+                    {
+                        CandidateResult candidate = lane.Candidate;
+                        string statusClass = StatusClass(candidate, lane.IsResolved);
+                        string attributes = AttributeSummary(candidate, lane.IsResolved);
+                        string menuItem = lane.IsResolved ? candidate.Path.MenuItemName ?? "No linked menu item" : candidate.Path.MenuItemName ?? "Following relationship…";
+                        string evidence = lane.IsResolved ? candidate.Path.EvidenceText ?? "No linked evidence text" : "Waiting for evidence…";
+                        string restaurant = lane.IsResolved ? candidate.Path.RestaurantName ?? "No restaurant linked" : "Following relationship…";
+                        string listingKey = CandidateKey(candidate);
+                        <g class="trace-node variant-node @statusClass" role="button" tabindex="0" aria-label="Select @menuItem at @restaurant, @StatusLabel(candidate, lane.IsResolved)" @onclick="() => SelectCandidate(listingKey)" @onkeydown="args => HandleNodeKeyDown(args, listingKey)">
+                            <title>@candidate.VariantName — @menuItem · @restaurant · @StatusLabel(candidate, lane.IsResolved)</title>
+                            <rect x="226" y="@(lane.CenterY - 29)" width="172" height="58" rx="11" />
+                            <text x="241" y="@(lane.CenterY - 5)">
+                                <tspan class="node-kind">REGIONAL VARIANT · @StatusLabel(candidate, lane.IsResolved).ToUpperInvariant()</tspan>
+                                <tspan class="node-value" x="241" dy="18">@Short(candidate.VariantName, 21)</tspan>
+                            </text>
+                        </g>
+                        <g class="trace-node attribute-node @statusClass">
+                            <title>@attributes</title>
+                            <rect x="430" y="@(lane.CenterY - 29)" width="190" height="58" rx="11" />
+                            <text x="445" y="@(lane.CenterY - 5)">
+                                <tspan class="node-kind">ATTRIBUTE EVIDENCE</tspan>
+                                <tspan class="node-value" x="445" dy="18">@Short(attributes, 25)</tspan>
+                            </text>
+                        </g>
+                        <g class="trace-node menu-node @statusClass">
+                            <title>@menuItem · @restaurant</title>
+                            <rect x="652" y="@(lane.CenterY - 29)" width="176" height="58" rx="11" />
+                            <text x="667" y="@(lane.CenterY - 5)">
+                                <tspan class="node-kind">MENU ITEM</tspan>
+                                <tspan class="node-value" x="667" dy="18">@Short(menuItem, 23)</tspan>
+                            </text>
+                        </g>
+                        <g class="trace-node source-node @statusClass">
+                            <title>@evidence</title>
+                            <rect x="860" y="@(lane.CenterY - 29)" width="200" height="58" rx="11" />
+                            <text x="875" y="@(lane.CenterY - 5)">
+                                <tspan class="node-kind">@(candidate.Path.Source?.IsIllustrative == true ? "ILLUSTRATIVE DEMO SOURCE" : "EVIDENCE SOURCE")</tspan>
+                                <tspan class="node-value" x="875" dy="18">@Short(evidence, 27)</tspan>
+                            </text>
+                        </g>
+                    }
+                </svg>
+            </div>
+
+            <div class="trace-legend" aria-label="Claim status legend">
+                <span><i class="legend-dot match-dot"></i>Match</span>
+                <span><i class="legend-dot partial-dot"></i>Partial</span>
+                <span><i class="legend-dot unknown-dot"></i>Unknown</span>
+                <span><i class="legend-dot contradicted-dot"></i>Contradicted</span>
+            </div>
+
+            @if (SelectedCandidateIsResolved && SelectedCandidate is not null)
+            {
+                <div class="trace-inspector @StatusClass(SelectedCandidate, true)">
+                    <div class="inspector-heading">
+                        <div><span class="node-kind">SELECTED MENU LISTING</span><strong>@SelectedCandidate.Path.MenuItemName</strong></div>
+                        <span class="inspector-status">@SelectedCandidate.Status</span>
+                    </div>
+                    <p class="inspector-listing">@SelectedCandidate.VariantName · @(SelectedCandidate.Path.RestaurantName ?? "Restaurant not linked")</p>
+                    @if (!string.IsNullOrWhiteSpace(SelectedCandidate.Path.MenuItemDescription))
+                    {
+                        <p>@SelectedCandidate.Path.MenuItemDescription</p>
+                    }
+                    <p>@(SelectedCandidate.Path.EvidenceText ?? "No linked evidence text was found for this candidate.")</p>
+                    @if (SelectedCandidate.Path.Source is { } source)
+                    {
+                        <div class="source-attribution">
+                            @if (source.IsIllustrative)
+                            {
+                                <strong>Illustrative demo data · not externally verified</strong>
+                            }
+                            else
+                            {
+                                <strong>@(source.Name ?? "Evidence source")</strong>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(source.Url))
+                            {
+                                <a href="@source.Url" target="_blank" rel="noopener noreferrer">Open source</a>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(source.VerifiedAt))
+                            {
+                                <span>Verified @source.VerifiedAt</span>
+                            }
+                        </div>
+                    }
+                    @if (SelectedCandidate.Path.VerifiedAttributes.Count > 0)
+                    {
+                        <div class="inspector-facts"><span>Verified</span>@string.Join(" · ", SelectedCandidate.Path.VerifiedAttributes)</div>
+                    }
+                    @if (SelectedCandidate.Path.MissingAttributes.Count > 0)
+                    {
+                        <div class="inspector-facts missing-facts"><span>Not verified</span>@string.Join(" · ", SelectedCandidate.Path.MissingAttributes)</div>
+                    }
+                    @if (SelectedCandidate.Path.ContradictedAttributes.Count > 0)
+                    {
+                        <div class="inspector-facts conflict-facts"><span>Conflict</span>@string.Join(" · ", SelectedCandidate.Path.ContradictedAttributes)</div>
+                    }
+                </div>
+            }
+        }
+        else if (Constraints is not null)
+        {
+            <div class="trace-waiting">
+                <span class="spinner"></span>
+                <span>Looking up regional variants connected to @Constraints.DishFamily…</span>
+            </div>
+        }
+
+        @if (Result is not null)
+        {
+            @if (!string.IsNullOrWhiteSpace(Result.ClarificationQuestion))
+            {
+                <div class="trace-clarification" role="status"><strong>Which style are you looking for?</strong><p>@Result.ClarificationQuestion</p></div>
+            }
+            <div class="trace-conclusion"><span>GRAPH-BACKED ANSWER</span><p>@PlainExplanation(Result.Explanation)</p></div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Query { get; set; } = "";
+    [Parameter, EditorRequired] public List<QueryProgressEvent> Events { get; set; } = [];
+    [Parameter] public bool IsRunning { get; set; }
+
+    private string? selectedVariant;
+
+    private QueryConstraints? Constraints => Events.LastOrDefault(progress => progress.Constraints is not null)?.Constraints;
+    private QueryProgressEvent? Failure => Events.LastOrDefault(progress => progress.Type == "error");
+    private QueryResponse? Result => Events.LastOrDefault(progress => progress.Response is not null)?.Response;
+    private int GraphHeight => Math.Max(300, 140 + Candidates.Count * 92);
+    private double GraphCenterY => GraphHeight / 2.0;
+    private List<GraphLane> Lanes => Candidates.Select((candidate, index) => new GraphLane(candidate, index, LanePosition(index, Candidates.Count), candidate.Path.DishFamily.Length > 0)).ToList();
+
+    private List<CandidateResult> Candidates
+    {
+        get
+        {
+            var candidates = new Dictionary<string, CandidateResult>(StringComparer.OrdinalIgnoreCase);
+            foreach (QueryProgressEvent progress in Events)
+            {
+                if (progress.Candidates is not null)
+                {
+                    candidates.Clear();
+                    foreach (CandidateResult candidate in progress.Candidates)
+                        candidates[CandidateKey(candidate)] = candidate;
+                }
+                if (progress.Candidate is not null)
+                    candidates[CandidateKey(progress.Candidate)] = progress.Candidate;
+                if (progress.Response is not null)
+                {
+                    candidates.Clear();
+                    foreach (CandidateResult candidate in progress.Response.Candidates)
+                        candidates[CandidateKey(candidate)] = candidate;
+                }
+            }
+            return candidates.Values.OrderByDescending(candidate => candidate.Score).ToList();
+        }
+    }
+
+    private CandidateResult? SelectedCandidate
+    {
+        get
+        {
+            List<CandidateResult> candidates = Candidates;
+            return candidates.FirstOrDefault(candidate => CandidateKey(candidate) == selectedVariant)
+                ?? candidates.FirstOrDefault(candidate => candidate.Status == ClaimStatus.Match)
+                ?? candidates.FirstOrDefault();
+        }
+    }
+
+    private bool SelectedCandidateIsResolved => SelectedCandidate?.Path.DishFamily.Length > 0;
+
+    private List<string> Clues
+    {
+        get
+        {
+            if (Constraints is null)
+                return [];
+
+            var clues = new List<string>();
+            if (!string.IsNullOrWhiteSpace(Constraints.Region))
+                clues.Add(Constraints.Region);
+            clues.AddRange(Constraints.Textures);
+            clues.AddRange(Constraints.Flavors);
+            clues.AddRange(Constraints.Ingredients);
+            clues.AddRange(Constraints.Avoid.Select(item => $"Not {item}"));
+            return clues;
+        }
+    }
+
+    private static bool IsVisibleProgress(QueryProgressEvent progress) =>
+        progress.Type is "stage" or "intent" or "candidate-set" or "evidence" or "complete" or "error";
+
+    private static double LanePosition(int index, int count)
+    {
+        double spacing = 92;
+        double total = Math.Max(0, count - 1) * spacing;
+        double start = (Math.Max(300, 140 + count * 92) - total) / 2.0;
+        return start + index * spacing;
+    }
+
+    private static string StatusClass(CandidateResult candidate, bool resolved) => !resolved ? "status-pending" : candidate.Status switch
+    {
+        ClaimStatus.Match => "status-match",
+        ClaimStatus.PartialMatch => "status-partial",
+        ClaimStatus.Contradicted => "status-contradicted",
+        _ => "status-unknown"
+    };
+
+    private static string StatusLabel(CandidateResult candidate, bool resolved) => !resolved ? "Pending" : candidate.Status.ToString();
+
+    private static string AttributeSummary(CandidateResult candidate, bool resolved)
+    {
+        if (!resolved)
+            return "Waiting for evidence";
+        if (candidate.Path.VerifiedAttributes.Count > 0)
+            return $"Verified: {string.Join(", ", candidate.Path.VerifiedAttributes)}";
+        if (candidate.Path.ContradictedAttributes.Count > 0)
+            return $"Conflict: {string.Join(", ", candidate.Path.ContradictedAttributes)}";
+        if (candidate.Path.MissingAttributes.Count > 0)
+            return $"Not verified: {string.Join(", ", candidate.Path.MissingAttributes)}";
+        return "No requested attribute";
+    }
+
+    private static string Short(string value, int length) => value.Length <= length ? value : value[..(length - 1)] + "…";
+    private static string PlainExplanation(string value) => value.Replace("*", "", StringComparison.Ordinal);
+
+    private static string CandidateKey(CandidateResult candidate) => candidate.Path.MenuItemName ?? candidate.VariantName;
+
+    private void SelectCandidate(string listingName) => selectedVariant = listingName;
+
+    private void HandleNodeKeyDown(KeyboardEventArgs args, string listingName)
+    {
+        if (args.Key is "Enter" or " ")
+            SelectCandidate(listingName);
+    }
+
+    private sealed record GraphLane(CandidateResult Candidate, int Index, double CenterY, bool IsResolved);
+}

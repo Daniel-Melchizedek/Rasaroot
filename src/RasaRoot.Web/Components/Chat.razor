@@ -1,0 +1,185 @@
+@using System.Net.Http.Json
+@using System.Text.Json
+@inject IHttpClientFactory HttpClientFactory
+
+<section class="chat-panel @(activeView == "trace" ? "trace-open" : "")" aria-label="Food identity chat">
+    <div class="demo-prompts">
+        <span>Try a demo</span>
+        @foreach (var prompt in DemoPrompts)
+        {
+            <button type="button" class="prompt-chip" @onclick="() => SendAsync(prompt.Query)" disabled="@busy">@prompt.Label</button>
+        }
+    </div>
+
+    <div class="workspace-tabs" role="tablist" aria-label="RasaRoot views">
+        <button type="button" class="workspace-tab @(activeView == "conversation" ? "selected" : "")" role="tab" aria-selected="@(activeView == "conversation")" @onclick="ShowConversation">
+            Conversation <span class="tab-count">@turns.Count</span>
+        </button>
+        <button type="button" class="workspace-tab @(activeView == "trace" ? "selected" : "")" role="tab" aria-selected="@(activeView == "trace")" @onclick="ShowTrace">
+            Graph Trace
+            @if (busy)
+            {
+                <span class="live-indicator"><i></i> Live</span>
+            }
+            else if (progressEvents.Count > 0)
+            {
+                <span class="tab-count">Ready</span>
+            }
+        </button>
+    </div>
+
+    @if (activeView == "trace")
+    {
+        <GraphTrace Query="@traceQuery" Events="progressEvents" IsRunning="busy" />
+    }
+    else
+    {
+        <div class="conversation" aria-live="polite">
+            @if (turns.Count == 0)
+            {
+                <div class="welcome-note">
+                    <div class="welcome-mark">R</div>
+                    <div><strong>What are you craving?</strong><p>Try “thin, salty Kerala banana chips with coconut-oil aroma.”</p></div>
+                </div>
+            }
+            @foreach (var turn in turns)
+            {
+                <div class="user-message"><span>You</span><p>@turn.Query</p></div>
+                @if (turn.Error is not null)
+                {
+                    <div class="error-message">@turn.Error</div>
+                }
+                else if (turn.Response is not null)
+                {
+                    <div class="agent-message">
+                        <div class="agent-heading"><span class="agent-mark">R</span><strong>RasaRoot</strong></div>
+                        @if (!string.IsNullOrWhiteSpace(turn.Response.ClarificationQuestion))
+                        {
+                            <div class="trace-clarification"><strong>Which style are you looking for?</strong><p>@turn.Response.ClarificationQuestion</p></div>
+                        }
+                        <p class="explanation">@turn.Response.Explanation</p>
+                        <div class="candidate-list">
+                            @foreach (var candidate in turn.Response.Candidates)
+                            {
+                                <VariantCard Candidate="candidate" />
+                            }
+                        </div>
+                    </div>
+                }
+            }
+            @if (busy)
+            {
+                <div class="loading-state"><span class="spinner"></span> Following the evidence through the graph…</div>
+            }
+        </div>
+    }
+
+    <form class="composer" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+        <textarea aria-label="Describe the food you are looking for" @bind="draft" @bind:event="oninput" @onkeydown="HandleKeyDown" placeholder="Describe the dish you have in mind…" rows="2" disabled="@busy"></textarea>
+        <button class="send-button" type="submit" disabled="@(busy || string.IsNullOrWhiteSpace(draft))" aria-label="Send query">↑</button>
+    </form>
+    <p class="composer-hint">Enter to send · Shift + Enter for a new line</p>
+</section>
+
+@code {
+    private static readonly JsonSerializerOptions StreamJsonOptions = new(JsonSerializerDefaults.Web);
+    private string draft = "";
+    private bool busy;
+    private string activeView = "conversation";
+    private string traceQuery = "";
+    private List<QueryProgressEvent> progressEvents = [];
+    private readonly List<ChatTurn> turns = [];
+
+    private static readonly (string Label, string Query)[] DemoPrompts =
+    [
+        ("Banana chips", "Show me banana chips"),
+        ("Kerala · thin & salty", "The thin salty Kerala kind with coconut-oil aroma—not the sweet one"),
+        ("The sweet one", "Actually I want the sweet festive one"),
+        ("Bengaluru biryani", "I want Bengaluru-style biryani with short-grain rice")
+    ];
+
+    private async Task SubmitAsync() => await SendAsync(draft);
+
+    private void ShowConversation() => activeView = "conversation";
+    private void ShowTrace() => activeView = "trace";
+
+    private async Task SendAsync(string query)
+    {
+        query = query.Trim();
+        if (query.Length == 0 || busy)
+            return;
+
+        draft = "";
+        busy = true;
+        activeView = "trace";
+        traceQuery = query;
+        progressEvents = [];
+        StateHasChanged();
+        try
+        {
+            using var client = HttpClientFactory.CreateClient("RasaRoot.Api");
+            var request = new QueryRequest(query, turns.Select(turn => turn.Query).ToList());
+            using var requestMessage = new HttpRequestMessage(HttpMethod.Post, "api/query/stream")
+            {
+                Content = JsonContent.Create(request)
+            };
+            using var response = await client.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead);
+            if (!response.IsSuccessStatusCode)
+            {
+                string responseMessage = await response.Content.ReadAsStringAsync();
+                turns.Add(new ChatTurn(query, null, $"The query could not be completed ({(int)response.StatusCode}). {responseMessage}"));
+                progressEvents = [.. progressEvents, new QueryProgressEvent("error", "query", "The query could not be completed.")];
+            }
+            else
+            {
+                QueryResponse? result = null;
+                string? streamError = null;
+                await using var responseStream = await response.Content.ReadAsStreamAsync();
+                using var reader = new StreamReader(responseStream);
+                while (await reader.ReadLineAsync() is { } line)
+                {
+                    if (!line.StartsWith("data:", StringComparison.Ordinal))
+                        continue;
+
+                    QueryProgressEvent? progress = JsonSerializer.Deserialize<QueryProgressEvent>(line[5..].Trim(), StreamJsonOptions);
+                    if (progress is null)
+                        continue;
+
+                    progressEvents = [.. progressEvents, progress];
+                    if (progress.Response is not null)
+                        result = progress.Response;
+                    if (progress.Type == "error")
+                        streamError = progress.Message;
+
+                    await InvokeAsync(StateHasChanged);
+                }
+
+                if (streamError is not null)
+                    turns.Add(new ChatTurn(query, null, streamError));
+                else
+                    turns.Add(new ChatTurn(query, result, result is null ? "The progress stream ended before returning a result." : null));
+            }
+        }
+        catch (HttpRequestException)
+        {
+            turns.Add(new ChatTurn(query, null, "RasaRoot API is unavailable. Start the API on http://localhost:5001 and try again."));
+        }
+        catch (JsonException)
+        {
+            turns.Add(new ChatTurn(query, null, "RasaRoot API returned invalid progress data."));
+        }
+        finally
+        {
+            busy = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && !args.ShiftKey)
+            await SubmitAsync();
+    }
+
+    private sealed record ChatTurn(string Query, QueryResponse? Response, string? Error);
+}

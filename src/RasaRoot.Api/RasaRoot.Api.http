@@ -1,0 +1,6 @@
+@RasaRoot.Api_HostAddress = http://localhost:5109
+
+GET {{RasaRoot.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

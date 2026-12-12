@@ -1,0 +1,57 @@
+<details class="evidence-details">
+    <summary>Trace the evidence path <span>⌄</span></summary>
+    <div class="path-flow">
+        <div class="path-node"><span class="path-type">DISH FAMILY</span><strong>@Path.DishFamily</strong></div>
+        <span class="path-arrow">→</span>
+        <div class="path-node"><span class="path-type">REGIONAL VARIANT</span><strong>@Path.RegionalVariant</strong></div>
+        @foreach (string itemAttribute in Path.VerifiedAttributes)
+        {
+            <span class="path-arrow">→</span><div class="path-node"><span class="path-type">VERIFIED ATTRIBUTE</span><strong>@itemAttribute</strong></div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Path.MenuItemName))
+        {
+            <span class="path-arrow">→</span><div class="path-node"><span class="path-type">MENU ITEM</span><strong>@Path.MenuItemName</strong></div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Path.EvidenceText))
+        {
+            <span class="path-arrow">→</span><div class="path-node evidence-source"><span class="path-type">EVIDENCE SOURCE</span><strong>@Path.EvidenceText</strong></div>
+        }
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Path.MenuItemDescription))
+    {
+        <p><strong>Listing description:</strong> @Path.MenuItemDescription</p>
+    }
+    @if (Path.Source is { } source)
+    {
+        <div class="source-attribution">
+            @if (source.IsIllustrative)
+            {
+                <strong>Illustrative demo data · not externally verified</strong>
+            }
+            else
+            {
+                <strong>@(source.Name ?? "Evidence source")</strong>
+            }
+            @if (!string.IsNullOrWhiteSpace(source.Url))
+            {
+                <a href="@source.Url" target="_blank" rel="noopener noreferrer">Open source</a>
+            }
+            @if (!string.IsNullOrWhiteSpace(source.VerifiedAt))
+            {
+                <span>Verified @source.VerifiedAt</span>
+            }
+        </div>
+    }
+    @if (Path.MissingAttributes.Count > 0)
+    {
+        <p class="missing-note"><strong>Not verified:</strong> @string.Join(", ", Path.MissingAttributes)</p>
+    }
+    @if (Path.ContradictedAttributes.Count > 0)
+    {
+        <p class="conflict-note"><strong>Conflict:</strong> @string.Join("; ", Path.ContradictedAttributes)</p>
+    }
+</details>
+
+@code {
+    [Parameter, EditorRequired] public EvidencePath Path { get; set; } = default!;
+}

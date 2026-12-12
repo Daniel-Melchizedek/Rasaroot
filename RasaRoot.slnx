@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RasaRoot.Api/RasaRoot.Api.csproj" />
+    <Project Path="src/RasaRoot.Data/RasaRoot.Data.csproj" />
+    <Project Path="src/RasaRoot.Tests/RasaRoot.Tests.csproj" />
+    <Project Path="src/RasaRoot.Web/RasaRoot.Web.csproj" />
+  </Folder>
+</Solution>

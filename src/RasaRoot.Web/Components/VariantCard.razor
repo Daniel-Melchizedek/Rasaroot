@@ -1,0 +1,37 @@
+<article class="variant-card @StatusClass">
+    <div class="variant-topline">
+        <div>
+            <p class="variant-family">@Candidate.Path.DishFamily · @Candidate.VariantName</p>
+            <h3>@(Candidate.Path.MenuItemName ?? Candidate.VariantName)</h3>
+            @if (!string.IsNullOrWhiteSpace(Candidate.Path.RestaurantName))
+            {
+                <p class="listing-restaurant">@Candidate.Path.RestaurantName</p>
+            }
+        </div>
+        <div class="variant-meta">
+            <span class="status-badge">@Candidate.Status</span>
+            <span class="score-badge">@Candidate.Score.ToString("P0") relevance</span>
+        </div>
+    </div>
+    @if (Candidate.Path.VerifiedAttributes.Count > 0)
+    {
+        <div class="attribute-pills">
+            @foreach (string item in Candidate.Path.VerifiedAttributes)
+            {
+                <span class="verified-pill">✓ @item</span>
+            }
+        </div>
+    }
+    <EvidencePathView Path="Candidate.Path" />
+</article>
+
+@code {
+    [Parameter, EditorRequired] public CandidateResult Candidate { get; set; } = default!;
+    private string StatusClass => Candidate.Status switch
+    {
+        ClaimStatus.Match => "match",
+        ClaimStatus.PartialMatch => "partial",
+        ClaimStatus.Contradicted => "contradicted",
+        _ => "unknown"
+    };
+}
