@@ -8,6 +8,7 @@ People often remember how a dish tastes or where they encountered it, but not it
 
 ## How it uses Relate
 
+- **Dependency:** [Relate](https://github.com/relatedb/relate) (`relatedb/relate`), the embedded graph database used by RasaRoot. The setup script fetches Relate v1.6.0; this submission contains the RasaRoot application and its graph store.
 - **Mode:** Single-file embedded store.
 - **Why this mode:** Relate runs inside the API process with no graph server to deploy. The persistent file is easy to inspect and reuse.
 - **What the graph models:** `DishFamily → RegionalVariant → MenuItem → Restaurant` and `MenuItem → EvidenceSource`; variants also connect to origin places, ingredient, texture, flavor, preparation, and local-alias nodes. Queries use those relationships to ground the listing-level evidence checks.

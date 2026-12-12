@@ -36,7 +36,7 @@ Updated: 2026-12-12 after adding menu-listing search and per-listing evidence, c
 
 **Runtime issue fixed:** the Relate `.rl` file permits one read-write open. The first API query tried to open a second writer and got `storage locked`; GraphService now opens query sessions read-only. The four API scenes then passed.
 
-**Next:** Commit `31a4ff5` has published the code, README, setup instructions, specs, and 446,464-byte persistent Relate store to public `master`. GitHub visibility, required/recommended topics, and repository description were verified. A fresh setup download check and the 1–2 minute demo video remain. The hackathon's no-changes cutoff is Dec 11, 2026, 6:00 PM PST; do not publish changes after that time.
+**Next:** Commit `31a4ff5` published the code, README, setup instructions, specs, and 446,464-byte persistent Relate store to public `master`; `a416459` updated this handoff. A direct link to the upstream [Relate dependency](https://github.com/relatedb/relate) is included in README. GitHub visibility, required/recommended topics, and repository description were verified. A fresh setup download check and the 1–2 minute demo video remain. The hackathon's no-changes cutoff is Dec 11, 2026, 6:00 PM PST; do not publish changes after that time.
 
 ```powershell
 $env:RelateNativeLibraryPath = (Resolve-Path .\relate-ffi\relate_ffi.dll).Path
