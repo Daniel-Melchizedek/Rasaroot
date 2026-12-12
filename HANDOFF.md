@@ -36,7 +36,7 @@ Updated: 2026-12-12 after adding menu-listing search and per-listing evidence, c
 
 **Runtime issue fixed:** the Relate `.rl` file permits one read-write open. The first API query tried to open a second writer and got `storage locked`; GraphService now opens query sessions read-only. The four API scenes then passed.
 
-**Next:** The GitHub `relate` and `relate-neo4j-hackathon` topics and repository description have been set. The code, README, setup instructions, and persistent Relate store are being staged for the user's requested commit and push. A fresh setup download check and the 1–2 minute demo video remain. The hackathon's no-changes cutoff is Dec 11, 2026, 6:00 PM PST; do not publish changes after that time.
+**Next:** Commit `31a4ff5` has published the code, README, setup instructions, specs, and 446,464-byte persistent Relate store to public `master`. GitHub visibility, required/recommended topics, and repository description were verified. A fresh setup download check and the 1–2 minute demo video remain. The hackathon's no-changes cutoff is Dec 11, 2026, 6:00 PM PST; do not publish changes after that time.
 
 ```powershell
 $env:RelateNativeLibraryPath = (Resolve-Path .\relate-ffi\relate_ffi.dll).Path
@@ -103,7 +103,7 @@ The CLI version is Relate v1.6.0. `RELATE_PREVIEW=hybrid-search` and `SEARCH COM
 | 8 | Implemented; statuses are based on each linked listing's evidence and avoided attributes |
 | 9 | Implemented and browser-tested with Playwright MCP; listing details, source labels, clarification, and streaming verified |
 | 10 | Final build, 7/7 tests, read-only store/index inspection, API health, and Playwright flows passed |
-| 11 | README and setup script added; GitHub topics set; publication underway; fresh setup download and demo video remain |
+| 11 | README and setup script added; topics, code, and store published; fresh setup download and demo video remain |
 
 Optional FsCheck properties are not implemented. Seven xUnit tests currently pass: four seed-loader tests plus three improvement/regression tests.
 ## Verification commands
@@ -143,8 +143,8 @@ Expected: build and tests pass, health returns `{"relate":"1.6.0"}`, six variant
 
 - [x] Public GitHub repo with required `relate` topic and recommended `relate-neo4j-hackathon` topic; repository description set
 - [x] README answers the template points: use case and graph links, single-file mode and rationale, setup/run, and store path
-- [ ] `data/rasaroot.rl` staged for the requested commit (verify it is on GitHub after push)
-- [ ] Working code and store published so judges can clone and run; local API scenes were verified
+- [x] `data/rasaroot.rl` committed as the persistent store judges can inspect
+- [x] Working code and store published so judges can clone and run; local API scenes were verified
 - [ ] 1 to 2 minute demo video (the four scenes in `idea/plan3.md`)
 
 ## Optional improvements
